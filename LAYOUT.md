@@ -4,7 +4,7 @@ File-by-file map of the engine. Not loaded into agent context; search it for the
 
 - `helix` (root): `Server`, the main struct, and its `Config`.
 - `network`: transports (NetherNet, RakNet) and the login sequence as named,
-  replaceable steps, in BDS 1.26.60's order.
+  replaceable steps, in BDS 1.26.60's order. `Config.Protocols` (Helix's own, beyond BDS) serves older clients through version adapters: `checkProtocol` switches the connection to the adapter of the client's protocol (`conn.SetProtocol`, from the `unnamed-things/helix-protocol` fork) and gives it `Config.GameData` (the item registry).
 - `registry`: the one boot `Setup` (register, replace, delete) and the
   frozen tables. Blocks so far: dense state IDs, network hashes, a per-state
   property table swapped whole on live changes (collision boxes

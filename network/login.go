@@ -226,6 +226,15 @@ func checkProtocol(lg *Login, p int32) error {
 	if p == protocol.CurrentProtocol {
 		return nil
 	}
+	for _, v := range lg.l.conf.Protocols {
+		if v.ID() == p {
+			if lg.c.Protocol() != v {
+				lg.c.SetProtocol(v)
+				lg.c.SetGameData(lg.l.conf.GameData)
+			}
+			return nil
+		}
+	}
 	status, reason := packet.PlayStatusLoginFailedServer, packet.DisconnectReasonOutdatedServer
 	if p < protocol.CurrentProtocol {
 		status, reason = packet.PlayStatusLoginFailedClient, packet.DisconnectReasonOutdatedClient

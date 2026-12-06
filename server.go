@@ -38,6 +38,7 @@ import (
 	"github.com/helix-bedrock/nethernet"
 	"github.com/helix-bedrock/protocol/auth"
 	"github.com/helix-bedrock/protocol/packet"
+	"github.com/helix-bedrock/protocol/version"
 	"github.com/helix-bedrock/world/hxdb"
 	"github.com/helix-bedrock/world/mcdb"
 )
@@ -309,6 +310,7 @@ func New(conf Config) (*Server, error) {
 
 	nc := conf.Network
 	nc.Log = conf.Log.With("part", "network")
+	nc.GameData = version.GameData{Items: s.reg.Items.RegistryPacket().Items}
 	if shield, ok := s.reg.Items.ByName("minecraft:shield"); ok {
 		nc.ShieldID = int32(shield.ID)
 	}

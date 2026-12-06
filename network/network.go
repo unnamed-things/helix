@@ -28,6 +28,7 @@ import (
 	"github.com/helix-bedrock/protocol/conn"
 	"github.com/helix-bedrock/protocol/login"
 	"github.com/helix-bedrock/protocol/packet"
+	"github.com/helix-bedrock/protocol/version"
 )
 
 // Transport is a listener of one kind of connection, such as RakNet or
@@ -51,6 +52,12 @@ type Config struct {
 	Log *slog.Logger
 	// Steps is the login sequence. If nil, DefaultSteps().
 	Steps Steps
+	// Protocols are older client versions served through their adapters besides the
+	// current one (a multiversion library), matched by protocol number; the first match
+	// wins. Helix's own feature, beyond BDS, which serves only its own version.
+	Protocols []version.Protocol
+	// GameData is what the adapters convert with (the item registry); the server sets it.
+	GameData version.GameData
 	// Verifier checks Xbox Live tokens (an *auth.Service). If nil, the server
 	// is offline: identities are read without verification.
 	Verifier login.TokenVerifier

@@ -48,3 +48,5 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 )
+
+replace github.com/helix-bedrock/protocol => github.com/unnamed-things/helix-protocol v0.0.0-20261206173601-d9dec87cf71d
