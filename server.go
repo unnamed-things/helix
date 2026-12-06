@@ -138,6 +138,10 @@ type Config struct {
 	Transports []network.Transport
 	// Network configures the login sequence.
 	Network network.Config
+	// Protocols builds the adapters of older client versions (network.Config.Protocols) once
+	// the registry is frozen, as a multiversion library needs it. Nil keeps
+	// Network.Protocols. Helix's own feature, beyond BDS.
+	Protocols func(reg *registry.Registry) ([]version.Protocol, error)
 	// Auth configures the Xbox Live token checks used in online mode.
 	Auth auth.Config
 }
@@ -311,6 +315,13 @@ func New(conf Config) (*Server, error) {
 	nc := conf.Network
 	nc.Log = conf.Log.With("part", "network")
 	nc.GameData = version.GameData{Items: s.reg.Items.RegistryPacket().Items}
+	if conf.Protocols != nil {
+		protocols, err := conf.Protocols(s.reg)
+		if err != nil {
+			return nil, fmt.Errorf("helix: protocols: %w", err)
+		}
+		nc.Protocols = protocols
+	}
 	if shield, ok := s.reg.Items.ByName("minecraft:shield"); ok {
 		nc.ShieldID = int32(shield.ID)
 	}
