@@ -35,13 +35,15 @@ func (p *Player) play() {
 	p.readLoop(done)
 }
 
-// spawnPoint is where the player appears: where it was saved, else the
-// world spawn.
+// spawnPoint is where the player appears: where it was saved, else
+// HostConfig.FirstSpawn, else the world spawn.
 func (p *Player) spawnPoint() (spawn mgl32.Vec3, worldSpawn protocol.BlockPos, rot world.Rotation) {
 	spawn, worldSpawn = p.worldSpawn()
 	p.dim = p.s.overworld
 	if pos, r, ok := p.load(); ok {
 		spawn, rot = pos, r
+	} else if l, ok := p.firstSpawn(); ok {
+		p.dim, spawn, rot = l.Dimension, l.Position.Add(mgl32.Vec3{0, eyeHeight, 0}), l.Rotation
 	}
 	p.abilities.SetGameMode(p.gameMode, p.s.level.GameMode)
 	return spawn, worldSpawn, rot
@@ -353,4 +355,13 @@ func (p *Player) readFailed(err error) {
 	if err := p.conn.Disconnect(packet.DisconnectReasonBadPacket, ""); err != nil && !isClosed(err) {
 		p.s.log.Debug("disconnect after unreadable packet", "name", p.name, "err", err)
 	}
+}
+
+// firstSpawn is HostConfig.FirstSpawn's place for a player with no saved data.
+func (p *Player) firstSpawn() (world.Location, bool) {
+	if p.s.firstSpawn == nil {
+		return world.Location{}, false
+	}
+	l, ok := p.s.firstSpawn()
+	return l, ok && l.Dimension != nil
 }

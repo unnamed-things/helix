@@ -197,6 +197,7 @@ func (s *Server) openOverworld(typeName string, gt generator.Type, seed int64, f
 	conf.Blocks, conf.Biomes, conf.SimulationDistance = s.reg.Blocks, s.reg.Biomes, s.conf.TickDistance
 	conf.EntityViewRadius2 = s.conf.EntityViewRadius2
 	conf.Scheduler, conf.RandomTickSpeed = s.ticker, randomTickSpeed
+	conf.Workers = s.conf.ChunkWorkers
 	if shield, ok := s.reg.Items.ByName("minecraft:shield"); ok {
 		conf.ShieldID = int32(shield.ID)
 	}
@@ -243,7 +244,10 @@ func (s *Server) openOverworld(typeName string, gt generator.Type, seed int64, f
 	}
 	s.overworld = d
 	conf.Weather = nil
-	return s.openOtherDimensions(conf, typeName, seed)
+	if err := s.openOtherDimensions(conf, typeName, seed); err != nil {
+		return err
+	}
+	return s.openDimensions(conf)
 }
 
 // vanillaTicker builds vanilla's chain of block tickers, each wrapping the next: redstone,
@@ -417,11 +421,10 @@ func (s *Server) openOtherDimensions(conf world.Config, typeName string, seed in
 // the server owns every store it was given.
 func (s *Server) closeWorld() error {
 	var errs []error
-	for _, d := range []*world.Dimension{s.overworld, s.nether, s.end} {
-		if d != nil {
-			errs = append(errs, d.Close())
-		}
+	for _, d := range s.dimensions() {
+		errs = append(errs, d.Close())
 	}
+	errs = append(errs, s.closeDimensionStores())
 	if s.ticker != nil {
 		// level.dat keeps the world's tick, which saved tick times count in.
 		if s.db != nil {

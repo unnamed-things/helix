@@ -97,6 +97,14 @@ type Config struct {
 	// every world's spawning off whatever its game rule says. server.properties' mob-spawning.
 	// Monster spawners and spawn eggs still work.
 	MobSpawning bool
+	// ChunkWorkers is how many goroutines load, generate, encode and save each
+	// dimension's chunks (world.Config.Workers). 0 means one per CPU.
+	ChunkWorkers int
+	// Dimensions are worlds opened beside the three vanilla ones, such as a lobby.
+	Dimensions []Dimension
+	// FirstSpawn is where a player with no saved data appears, its feet, such as a lobby;
+	// false, or nil, keeps the world spawn. Helix's own feature, beyond BDS.
+	FirstSpawn func() (world.Location, bool)
 	// TickCores is how many goroutines tick the world's regions, shared by
 	// every dimension. 0 means one per CPU; 1 ticks regions one after
 	// another in a fixed order, for debugging and exact reproduction.
@@ -250,6 +258,10 @@ type Server struct {
 	ticker      *world.Scheduler
 	overworld   *world.Dimension
 	nether, end *world.Dimension
+	// extra are Config.Dimensions by ID, extraOrder in their order, extraStores their stores.
+	extra       map[mcdb.Dimension]*world.Dimension
+	extraOrder  []*world.Dimension
+	extraStores []mcdb.WorldStore
 	portals     *portal.Portals
 	// endGen is the End's generator; endPodium is set once its exit portal was
 	// looked at this run.
@@ -413,6 +425,8 @@ func (s *Server) newHost() (*player.Host, error) {
 		Overworld:    s.overworld,
 		Nether:       s.nether,
 		End:          s.end,
+		Extra:        s.extra,
+		FirstSpawn:   s.conf.FirstSpawn,
 		Portals:      s.portals,
 		OnEnterEnd:   s.enterEnd,
 		Store:        s.playerStore,
@@ -478,7 +492,7 @@ func (s *Server) hookCircuits(host *player.Host) {
 		RedstoneTick:  c.RedstoneTick,
 	})
 	c.SetSculk(circuit.SculkHooks{SensorQuiet: host.SculkSensorQuiet, ShriekerTick: host.ShriekerTick})
-	for _, d := range []*world.Dimension{s.overworld, s.nether, s.end} {
+	for _, d := range s.dimensions() {
 		d.SetBlockEntities(c.Entities(d.BlockEntityMaker()))
 	}
 }
@@ -681,7 +695,7 @@ func (s *Server) Host() *player.Host { return s.players.Load() }
 // share; Dimension.Regions gives each region's own. Runs: anywhere.
 func (s *Server) TPS() float64 {
 	sum, n := 0.0, 0
-	for _, d := range []*world.Dimension{s.overworld, s.nether, s.end} {
+	for _, d := range s.dimensions() {
 		if d == nil {
 			continue
 		}
@@ -784,7 +798,7 @@ func (s *Server) SetTime(time int32) {
 // tick on. level.dat keeps its own value, so a restart goes back to it. Valid once the world is
 // open. Safe from any goroutine.
 func (s *Server) SetRandomTickSpeed(speed int32) {
-	for _, d := range []*world.Dimension{s.overworld, s.nether, s.end} {
+	for _, d := range s.dimensions() {
 		if d != nil {
 			d.SetRandomTickSpeed(speed)
 		}
@@ -795,7 +809,7 @@ func (s *Server) SetRandomTickSpeed(speed int32) {
 // world.Dimension.SetBorderBlocks; BDS has no such switch). A restart turns them on again.
 // Valid once the world is open. Safe from any goroutine.
 func (s *Server) SetBorderBlocks(on bool) {
-	for _, d := range []*world.Dimension{s.overworld, s.nether, s.end} {
+	for _, d := range s.dimensions() {
 		if d != nil {
 			d.SetBorderBlocks(on)
 		}

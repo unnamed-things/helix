@@ -433,6 +433,15 @@ func (r *Region) canEnter(pos mcdb.ChunkPos) bool {
 	return ok
 }
 
+// ForEachKnown calls fn with the unique ID of every entity the player entity e has shown
+// its client, for a client that is moved to another dimension it sees as its own and must
+// forget them. Runs: e's region.
+func (e *Entity) ForEachKnown(fn func(id int64)) {
+	for _, k := range e.known {
+		fn(k.id)
+	}
+}
+
 // Remove removes the entity on its region's next tick; the players who see
 // it are told. Runs: anywhere.
 func (e *Entity) Remove() {

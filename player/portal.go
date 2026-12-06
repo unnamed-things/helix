@@ -56,6 +56,9 @@ type portalState struct {
 	rng           *rand.Rand
 	// from is the dimension the last change left, for its DimensionChangeEvent.
 	from *world.Dimension
+	// quiet marks a change between two dimensions the client sees as the same (an extra
+	// dimension and the overworld): no ChangeDimension and no change done action.
+	quiet bool
 }
 
 // dimMove is a move to another dimension waiting for the old region to take the
@@ -79,7 +82,18 @@ func (s *Host) dimension(id mcdb.Dimension) *world.Dimension {
 	case mcdb.End:
 		return s.end
 	}
-	return nil
+	return s.extra[id]
+}
+
+// savedDimensionID is the DimensionId a player in d is saved with: BDS's number, or the
+// ID of an extra dimension.
+func (s *Host) savedDimensionID(d *world.Dimension) int32 {
+	for id, e := range s.extra {
+		if e == d {
+			return int32(id)
+		}
+	}
+	return s.dimensionID(d)
 }
 
 // dimensionID is BDS's number of an open dimension.
@@ -307,6 +321,9 @@ func (p *Player) changeDimension(mv *dimMove) {
 		return
 	}
 	p.moving = mv
+	if p.s.dimensionID(p.dim) == p.s.dimensionID(mv.to) {
+		p.entity.ForEachKnown(func(id int64) { p.send(&packet.RemoveActor{EntityUniqueID: id}) })
+	}
 	p.entity.Remove()
 }
 
@@ -326,11 +343,16 @@ func (p *Player) arrive(mv *dimMove) {
 	z.pos, z.published = mv.eyes, false
 	z.mu.Unlock()
 	old.Close()
-	p.portal.loadingScreen++
 	p.traceSends.Store(dimensionTrace)
-	p.send(&packet.ChangeDimension{Dimension: p.s.dimensionID(mv.to), Position: mv.eyes, Respawn: mv.respawn, LoadingScreenID: protocol.Option(p.portal.loadingScreen)})
+	// Helix's own rule, beyond BDS: between dimensions the client sees as one, the player is
+	// only moved and sent the new chunks, as the client cannot change to its own dimension.
+	p.portal.quiet = p.s.dimensionID(p.portal.from) == p.s.dimensionID(mv.to)
+	if !p.portal.quiet {
+		p.portal.loadingScreen++
+		p.send(&packet.ChangeDimension{Dimension: p.s.dimensionID(mv.to), Position: mv.eyes, Respawn: mv.respawn, LoadingScreenID: protocol.Option(p.portal.loadingScreen)})
+		p.portal.changing, p.portal.changingTicks = true, 0
+	}
 	p.portal.arrival, p.portal.waited = mv.arrive, 0
-	p.portal.changing, p.portal.changingTicks = true, 0
 	p.move = moveState{}
 	p.entity = mv.to.NewEntity(p.entityConfig(mv.eyes, mv.rot))
 	mv.to.Add(p.entity)
@@ -341,8 +363,10 @@ func (p *Player) arrive(mv *dimMove) {
 // finishArrival tells the client the dimension change is done, once the player is
 // placed in the new dimension, as BDS sends PlayerAction 14 last when it transfers a player.
 func (p *Player) finishArrival() {
-	p.send(&packet.PlayerAction{EntityRuntimeID: p.runtimeID, ActionType: protocol.PlayerActionDimensionChangeDone})
-	p.flush()
+	if !p.portal.quiet {
+		p.send(&packet.PlayerAction{EntityRuntimeID: p.runtimeID, ActionType: protocol.PlayerActionDimensionChangeDone})
+		p.flush()
+	}
 	if ev := &p.s.game.dimensionEv; ev.Has() {
 		ev.fire(&DimensionChangeEvent{Player: p, From: p.portal.from, To: p.dim})
 	}

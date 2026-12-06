@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -88,6 +90,12 @@ type HostConfig struct {
 	Overworld *world.Dimension
 	// Nether and End are the other two dimensions; nil leaves them closed.
 	Nether, End *world.Dimension
+	// Extra are more overworld-like dimensions by the DimensionId players in them are saved
+	// with, such as a lobby (helix.Dimension). Helix's own feature, beyond BDS.
+	Extra map[mcdb.Dimension]*world.Dimension
+	// FirstSpawn is where a player with no saved data appears, its feet; false, or nil,
+	// keeps the world spawn. Helix's own feature, beyond BDS.
+	FirstSpawn func() (world.Location, bool)
 	// Portals are the server's portal blocks and records; nil turns portals off.
 	Portals *portal.Portals
 	// OnEnterEnd runs when a player arrives in the End through a portal, on its
@@ -143,6 +151,8 @@ type Host struct {
 	recipes       crafting.Book
 	overworld     *world.Dimension
 	nether, end   *world.Dimension
+	extra         map[mcdb.Dimension]*world.Dimension
+	firstSpawn    func() (world.Location, bool)
 	portals       *portal.Portals
 	farm          *farm.Ticker
 	onEnterEnd    func()
@@ -257,6 +267,8 @@ func NewHost(conf HostConfig, setup *Setup) (*Host, error) {
 		overworld:     conf.Overworld,
 		nether:        conf.Nether,
 		end:           conf.End,
+		extra:         conf.Extra,
+		firstSpawn:    conf.FirstSpawn,
 		portals:       conf.Portals,
 		onEnterEnd:    conf.OnEnterEnd,
 		playerStore:   conf.Store,
@@ -348,7 +360,7 @@ func loadHostTables(reg *registry.Registry) (t hostTables, err error) {
 // hookDimensions has every open dimension load its saved entities and run its block
 // entities through the Host (Nether fortress spawners and bastion chests included).
 func (h *Host) hookDimensions() {
-	for _, d := range []*world.Dimension{h.overworld, h.nether, h.end} {
+	for _, d := range append([]*world.Dimension{h.overworld, h.nether, h.end}, slices.Collect(maps.Values(h.extra))...) {
 		if d != nil {
 			d.SetEntityLoader(h.loadEntity)
 			d.SetChunkHooks(h.chunkHooks())
