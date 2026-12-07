@@ -287,7 +287,11 @@ func readLogin(ctx context.Context, lg *Login) error {
 		return Refuse(packet.DisconnectReasonLoginPacketNoRequest, "", errors.New("no connection request"))
 	}
 	conf := lg.l.conf
-	id, cd, res, err := login.ParseWithConfig(pk.ConnectionRequest, login.Config{Verifier: conf.Verifier, AllowLegacyChain: conf.AllowLegacyChain})
+	// Helix's own multiversion path: an explicitly configured older protocol
+	// may still use certificate-chain login. Authentication remains required
+	// when a verifier is configured.
+	allowLegacy := conf.AllowLegacyChain || pk.ClientProtocol < protocol.CurrentProtocol
+	id, cd, res, err := login.ParseWithConfig(pk.ConnectionRequest, login.Config{Verifier: conf.Verifier, AllowLegacyChain: allowLegacy})
 	if err != nil {
 		if errors.Is(err, login.ErrLegacyChain) {
 			return Refuse(packet.DisconnectReasonLoginPacketNoCert, "", err)
