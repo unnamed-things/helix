@@ -97,8 +97,8 @@ func TestItemStopsAtClosedDoor(t *testing.T) {
 func TestScaffoldingOnlyHoldsFromAbove(t *testing.T) {
 	p, d, y := cartWorld(t, "minecraft:air", nil)
 	blocks := p.s.reg.Blocks
-	held, _ := blocks.StateID(nameScaffolding, map[string]any{"stability": int32(0), "stability_check": uint8(0)})
-	loose, _ := blocks.StateID(nameScaffolding, map[string]any{"stability": int32(scaffoldingLoose), "stability_check": uint8(0)})
+	held, _ := blocks.StateID(nameScaffolding, map[string]any{"stability": int32(0), "stability_check": uint8(0), "bottom": uint8(0)})
+	loose, _ := blocks.StateID(nameScaffolding, map[string]any{"stability": int32(scaffoldingLoose), "stability_check": uint8(0), "bottom": uint8(0)})
 	at := cube.Pos{4, y, 4}
 	top := float32(y) + 1
 	onRegion(d, func(r *world.Region) {

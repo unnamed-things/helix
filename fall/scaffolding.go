@@ -46,7 +46,7 @@ func scaffoldStates(states map[string]any) (int8, bool) {
 func (t *Table) findScaffolds() {
 	for s := range int32(scaffoldLoose + 1) {
 		for c := range uint8(2) {
-			if id, ok := t.blocks.StateID(nameScaffolding, map[string]any{stateStability: s, stateStabilityCheck: c}); ok {
+			if id, ok := t.blocks.StateID(nameScaffolding, map[string]any{stateStability: s, stateStabilityCheck: c, "bottom": uint8(0)}); ok {
 				t.scaffold[s][c] = id
 			}
 		}

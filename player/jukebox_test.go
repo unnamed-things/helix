@@ -66,7 +66,7 @@ func TestDiscTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(discs) != 22 {
+	if len(discs) != 23 || discs["minecraft:music_disc_flurry"].Seconds != 154 {
 		t.Fatalf("%d discs", len(discs))
 	}
 	if d := discs["minecraft:music_disc_5"]; d.Signal != 15 || d.Seconds != 178 {

@@ -382,7 +382,7 @@ File-by-file map of the engine. Not loaded into agent context; search it for the
   right under them changes; landing places the block, or adds snow to snow (rest on top).
   `player/fallingblock.go` is the entity (`FallingBlock`, `Host.StartFalling`,
   `SpawnFallingBlock`, `OnBlockFall`; breaks into its item when it cannot land, saved with its
-  chunk). `fall/scaffolding.go`: scaffolding's stability (0 on a block that holds things on top,
+  chunk). `fall/scaffolding.go`: scaffolding's stability (using the 1.26.70 bottom state, 0 stability on a block that holds things on top,
   the same as the scaffolding below, else one more than the steadiest side neighbour, up to 7),
   kept in its state on place and neighbour changes; at 7 a new one falls and a settled one breaks
   with its drops (`Ticker.SetBreak`), so a tower whose base goes comes down. `player/scaffolding.go`
