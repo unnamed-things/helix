@@ -100,6 +100,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/unnamed-things/helix-protocol v0.0.0-20261206173601-d9dec87cf71d h1:u9T1zuo/XmUc++z5WAGqC3PXKiJN/XCCyjdqbWt5Cgo=
 github.com/unnamed-things/helix-protocol v0.0.0-20261206173601-d9dec87cf71d/go.mod h1:HYQWtSizw4Alq6XuFyRd4jHm1OL8JjueHzXFHG+hO3M=
+github.com/unnamed-things/helix-protocol v0.0.0-20261209084823-385a34c5b6e7 h1:b8avBz2ShbVvMoOo/IqB3ThZJnuMVlGro10jSsjwuHo=
+github.com/unnamed-things/helix-protocol v0.0.0-20261209084823-385a34c5b6e7/go.mod h1:HYQWtSizw4Alq6XuFyRd4jHm1OL8JjueHzXFHG+hO3M=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
