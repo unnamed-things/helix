@@ -74,8 +74,10 @@ type Mob struct {
 	entity *world.Entity
 	// portal is the mob's portal cooldown and arrival (mobportal.go).
 	portal mobPortal
-	m      *mob.Mob
-	moves  actorMoves
+	// frost is its Frost Walker's last tick (frostwalk.go).
+	frost frostWalk
+	m     *mob.Mob
+	moves actorMoves
 	// effectTable is the effects the mob's were last matched with (effectsRedefined).
 	effectTable *map[int32]*Effect
 	// hazards are the hazard blocks its box touched when it thought (thinkHazards).
@@ -255,6 +257,9 @@ func (m *Mob) metadata() protocol.EntityMetadata {
 	}
 	if v, ok := mob.FlierAmbientInterval(m.m.Type()); ok {
 		md[protocol.EntityDataKeyAmbientSoundInterval] = v
+	}
+	if v, ok := mob.ZombieAux(m.m.Type()); ok {
+		md[protocol.EntityDataKeyAuxValueData] = v
 	}
 	for _, d := range m.m.ActorData() {
 		md[uint32(d.Key)] = dataWireValue(uint32(d.Key), d.Value) //nolint:gosec // actor data keys are small

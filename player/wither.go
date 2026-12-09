@@ -40,6 +40,9 @@ const (
 	witherChargeDamage = 15
 	witherWindup       = 20
 	witherChargeTicks  = 10
+	// witherSpeed is the movement speed BDS gives the wither when its charge-up ends, over
+	// the 0.25 of its entity file.
+	witherSpeed = 0.6
 	// witherBreakTicks is the time from a hurt to the blocks around it breaking.
 	witherBreakTicks = 20
 	// witherLonely is how far players have to be for it to heal.
@@ -98,6 +101,16 @@ type witherBoss struct {
 	age       int32
 }
 
+// loadedWither gives a wither loaded from its save its state, once: no charge-up unless the
+// save says so, and the half its health says. A wither that just appeared is left to its
+// first tick, which starts its charge-up.
+func (m *Mob) loadedWither() {
+	if m.wither == nil && !m.witherNew {
+		m.wither = m.newWither()
+		m.witherLoad()
+	}
+}
+
 // isWither reports a wither.
 func (m *Mob) isWither() bool { return m.m.Type() == typeWitherName }
 
@@ -130,6 +143,11 @@ func (m *Mob) witherSpawned() {
 
 // witherData adds the wither's actor data.
 func (m *Mob) witherData(md protocol.EntityMetadata) {
+	if m.isWither() {
+		// A wither loaded from its save is shown before its first tick: without its state
+		// here the viewer is told nothing of its charge-up and plays it again.
+		m.loadedWither()
+	}
 	w := m.wither
 	if w == nil {
 		return
@@ -197,11 +215,7 @@ func (m *Mob) tickWither(r *world.Region) {
 		m.witherNew = false
 		m.witherSpawned()
 	}
-	if m.wither == nil {
-		// A loaded wither: no charge-up, and the half its health says.
-		m.wither = m.newWither()
-		m.witherLoad()
-	}
+	m.loadedWither()
 	w := m.wither
 	w.age++
 	m.witherStep(r)
@@ -304,6 +318,12 @@ func (m *Mob) witherSave(data map[string]any) {
 // charge-up and in the half its health says.
 func (m *Mob) witherLoad() {
 	w := m.wither
+	defer func() {
+		if w.spawn == 0 {
+			// Its charge-up is over, so it has the speed that ends it.
+			m.m.SetBaseSpeed(witherSpeed)
+		}
+	}()
 	num := func(k string) (int32, bool) {
 		switch v := m.saved[k].(type) {
 		case int32:
@@ -350,6 +370,7 @@ func (m *Mob) witherCharging(r *world.Region) {
 		m.witherSound(soundWitherSpawn, mglVec(m.m.Pos()))
 	}
 	if w.spawn--; w.spawn == 0 {
+		m.m.SetBaseSpeed(witherSpeed)
 		m.setAerial(true)
 		m.witherBlast(r, m.witherCentre())
 		m.witherSound(soundWitherSpawn, mglVec(m.m.Pos()))
@@ -398,7 +419,8 @@ func (m *Mob) witherFly(target behavior.Actor) {
 		ty, y := target.Pos().Y, b.Pos.Y
 		switch {
 		case m.m.Dashing():
-			b.Vel.Y = 0
+			// A dash flies straight to the height the move control aims at.
+			b.Vel.Y = m.m.WantedPos().Y - y
 		case (ty <= y || w.landing) && (!w.aerial || ty+5 <= y):
 			if w.landing {
 				b.Vel.Y--
