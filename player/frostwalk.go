@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/helix-bedrock/entity/behavior"
+	"github.com/helix-bedrock/helix-data/data"
 	"github.com/helix-bedrock/helix/frostedice"
 	"github.com/helix-bedrock/helix/mob"
 	"github.com/helix-bedrock/helix/world"
@@ -14,9 +15,10 @@ import (
 // Frost Walker, matching BDS 1.26.70: boots with it freeze still water under a mob or player
 // walking on the ground.
 //
-//   - It runs for a mob or player on the ground that rides nothing (not a spectator), on a
+//   - It runs for a mob or player on the ground that rides nothing, on a
 //     tick its feet moved into another block, or the tick it landed (it was not on the
-//     ground the tick before). Standing still or jumping does nothing.
+//     ground the tick before). Standing still or jumping does nothing. A spectator player
+//     is skipped, its last block and ground kept as they were.
 //   - The radius is the enchantment level plus 2, at most 16. Every block in the layer under
 //     the feet whose centre is less than the radius from the feet, counted across only (x
 //     and z), turns into frosted ice when it is water with depth 0 (not waterlogged), air is
@@ -25,6 +27,7 @@ import (
 
 const (
 	nameFrostedIce = frostedice.Name
+	nameIce        = "minecraft:ice"
 	// frostWalkMaxRadius is the largest radius, whatever the level.
 	frostWalkMaxRadius = 16
 	// frostWalkBaseRadius is added to the level.
@@ -137,9 +140,36 @@ func (s *Host) CrackFrostedIce(r *world.Region, pos cube.Pos, block uint32) {
 	s.crackIce(r, pos, block, age, true, nameFrostedIce, water)
 }
 
-// tickFrostWalk is a player's Frost Walker. Runs: the player's region, once a tick.
+// iceLeft is plain and frosted ice's shared playerWillDestroy, matching BDS 1.26.70: a player
+// who is not in creative mining it, without Silk Touch (Silk Touch on an enchanted book does not
+// count), outside the Nether, leaves water when the block under it is liquid or blocks
+// motion. ok is false when it leaves the usual air.
+func (p *Player) iceLeft(r *world.Region, pos cube.Pos, block uint32) (water uint32, ok bool) {
+	blocks := p.s.reg.Blocks
+	if name := blocks.Name(block); name != nameFrostedIce && name != nameIce || p.creative() {
+		return 0, false
+	}
+	if held := p.inventory.main[p.inventory.held]; held.Name != nameEnchBook && hasEnchant(held, enchantSilkTouch) {
+		return 0, false
+	}
+	if r.Dimension() == p.s.nether {
+		return 0, false
+	}
+	below, ok := r.Block(pos.Side(cube.FaceDown), 0)
+	if !ok || blocks.Properties(below).MaterialFlags&(data.MaterialLiquid|data.MaterialBlocksMotion) == 0 {
+		return 0, false
+	}
+	return blocks.Block(nameWater)
+}
+
+// tickFrostWalk is a player's Frost Walker. A spectator (by its own or the default game
+// mode) is skipped entirely, so the last block and ground are kept from before, matching
+// BDS 1.26.70. Runs: the player's region, once a tick.
 func (p *Player) tickFrostWalk(r *world.Region) {
-	on := p.entity.OnGround() && p.gameMode != GameModeSpectator
+	if p.spectating() {
+		return
+	}
+	on := p.entity.OnGround()
 	p.s.frostWalkStep(r, &p.frost, p.feet(), on, p.vehicle != nil, p.inventory.armor[armorFeet])
 }
 

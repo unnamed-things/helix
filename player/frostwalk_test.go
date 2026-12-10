@@ -153,3 +153,74 @@ func TestFrostedIceTicks(t *testing.T) {
 		t.Fatal(fail)
 	}
 }
+
+// TestFrostWalkSkipsSpectator checks that a spectator's Frost Walker does nothing at all:
+// it does not even note the block and ground, as BDS skips it.
+func TestFrostWalkSkipsSpectator(t *testing.T) {
+	p, d, _ := cartWorld(t, "minecraft:stone", nil)
+	p.gameMode = GameModeSpectator
+	onRegion(d, func(r *world.Region) {
+		p.tickFrostWalk(r)
+	})
+	if p.frost.seen {
+		t.Fatal("a spectator's Frost Walker noted its block")
+	}
+	p.gameMode = GameModeDefault
+	p.s.level.GameMode = GameModeSpectator
+	onRegion(d, func(r *world.Region) {
+		p.tickFrostWalk(r)
+	})
+	if p.frost.seen {
+		t.Fatal("a default-spectator's Frost Walker noted its block")
+	}
+}
+
+// TestFrostedIceMinedLeavesWater checks what mined frosted ice leaves: water over a block
+// that blocks motion, air over air, air with Silk Touch (but water when the Silk Touch is
+// on an enchanted book), and air in creative.
+func TestIceMinedLeavesWater(t *testing.T) {
+	for _, name := range []string{nameFrostedIce, nameIce} {
+		t.Run(name, func(t *testing.T) { testIceMinedLeavesWater(t, name) })
+	}
+}
+
+func testIceMinedLeavesWater(t *testing.T, name string) {
+	p, d, y := cartWorld(t, "minecraft:stone", nil)
+	blocks := p.s.reg.Blocks
+	ice, ok := blocks.Block(name)
+	water, ok2 := blocks.Block(nameWater)
+	if !ok || !ok2 {
+		t.Skip("no ice or water")
+	}
+	onStone, overAir := cube.Pos{10, y + 1, 4}, cube.Pos{10, y + 3, 6}
+	silk := stack("minecraft:diamond_pickaxe", 0, EnchantLevel{ID: enchantSilkTouch, Level: 1})
+	book := stack(nameEnchBook, 0, EnchantLevel{ID: enchantSilkTouch, Level: 1})
+	for _, c := range []struct {
+		name     string
+		pos      cube.Pos
+		held     ItemStack
+		creative bool
+		want     bool
+	}{
+		{"on stone", onStone, ItemStack{}, false, true},
+		{"over air", overAir, ItemStack{}, false, false},
+		{"silk touch", onStone, silk, false, false},
+		{"silk touch book", onStone, book, false, true},
+		{"creative", onStone, ItemStack{}, true, false},
+	} {
+		p.inventory.main[p.inventory.held] = c.held
+		p.gameMode = GameModeSurvival
+		if c.creative {
+			p.gameMode = GameModeCreative
+		}
+		var got uint32
+		var left bool
+		onRegion(d, func(r *world.Region) {
+			r.SetBlock(c.pos, 0, ice)
+			got, left = p.iceLeft(r, c.pos, ice)
+		})
+		if left != c.want || left && got != water {
+			t.Errorf("%s: left water %v, want %v", c.name, left, c.want)
+		}
+	}
+}
