@@ -2,6 +2,7 @@ package circuit
 
 import (
 	"maps"
+	"math"
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -209,6 +210,11 @@ func (e *pistonEntity) TickBlockEntity(r *world.Region, pos cube.Pos) {
 			if !e.change(r, pos, block, dir) {
 				return
 			}
+			// BDS pushes once as a move starts, before the arm steps, then again after
+			// the step: a block's first push sees it still where it stood.
+			if e.state == pistonExpanding || e.state == pistonRetracting {
+				e.pushEntities(r, pos, dir)
+			}
 		}
 	}
 	e.step()
@@ -264,14 +270,19 @@ func (e *pistonEntity) pushEntities(r *world.Region, pos cube.Pos, dir pistonFac
 		travel, gone, moved = step.Mul(-1), 1-e.progress, e.last-e.progress
 	}
 	c := e.t.circuitOf(r)
+	// While entities move, BDS puts the arm back where it was at the start of the tick, so
+	// what is pushed runs into the arm as it was, not into where it has just stepped to.
+	progress := e.progress
+	e.progress = e.last
 	for _, at := range e.attached {
 		e.blockPush(c, at, travel, gone, moved)
 	}
 	// The arm pushes outwards after the blocks, also while a sticky one draws back, as BDS.
 	if expanding || e.sticky {
-		lo := mgl32.Vec3{float32(pos[0]), float32(pos[1]), float32(pos[2])}.Add(step.Mul(e.progress))
+		lo := mgl32.Vec3{float32(pos[0]), float32(pos[1]), float32(pos[2])}.Add(step.Mul(progress))
 		e.armPush(c, lo, step, nil, 0)
 	}
+	e.progress = progress
 }
 
 // pistonBox is how the piston sees entities: the engine's own answer for pistons, else
@@ -357,8 +368,15 @@ func (e *pistonEntity) blockPush(c *regionCircuit, base cube.Pos, travel mgl32.V
 			}
 		}
 	}
-	origin := mgl32.Vec3{float32(base[0]), float32(base[1]), float32(base[2])}.Add(travel.Mul(gone))
-	lo, hi := origin.Add(sLo), origin.Add(sHi)
+	// As BDS, the block's box is its shape in the whole block it was in at the start of the
+	// tick and in the one it is in now, together: a block half way from x 15 to 14 tests
+	// x 14 to 16, one half way from 15 to 16 still only 15 to 16.
+	at := mgl32.Vec3{float32(base[0]), float32(base[1]), float32(base[2])}
+	now, was := wholeBlock(at.Add(travel.Mul(gone))), wholeBlock(at.Add(travel.Mul(gone-moved)))
+	var lo, hi mgl32.Vec3
+	for i := range 3 {
+		lo[i], hi[i] = min(now[i], was[i])+sLo[i], max(now[i], was[i])+sHi[i]
+	}
 	c.found = c.r.AppendEntitiesIn(c.found[:0], lo[0]-plateReach, lo[2]-plateReach, hi[0]+plateReach, hi[2]+plateReach)
 	for _, o := range c.found {
 		if e.carriesStuck(c.r, o, base, travel.Mul(moved)) {
@@ -369,8 +387,10 @@ func (e *pistonEntity) blockPush(c *regionCircuit, base cube.Pos, travel mgl32.V
 			continue
 		}
 		if travel[1] == 0 && eLo[1] >= hi[1] && eLo[1] < hi[1]+pistonCarryHeight {
+			// A rider steps with the block only on ticks the block moves, not on the push
+			// as a move starts, so it goes as far as the block does.
 			x, z := (eLo[0]+eHi[0])/2, (eLo[2]+eHi[2])/2
-			if x >= lo[0] && x <= hi[0] && z >= lo[2] && z <= hi[2] {
+			if top := at.Add(travel.Mul(gone)); moved != 0 && x >= top[0]+sLo[0] && x <= top[0]+sHi[0] && z >= top[2]+sLo[2] && z <= top[2]+sHi[2] {
 				e.moveEntity(c.r, o, Push{By: travel.Mul(e.t.settings.Get().Piston.Step)})
 			}
 			continue
@@ -379,6 +399,11 @@ func (e *pistonEntity) blockPush(c *regionCircuit, base cube.Pos, travel mgl32.V
 			e.moveEntity(c.r, o, Push{By: by, Launch: launch})
 		}
 	}
+}
+
+// wholeBlock is the corner of the block p is in.
+func wholeBlock(p mgl32.Vec3) mgl32.Vec3 {
+	return mgl32.Vec3{float32(math.Floor(float64(p[0]))), float32(math.Floor(float64(p[1]))), float32(math.Floor(float64(p[2])))}
 }
 
 // carriesStuck moves an entity stuck in the block that started at base along with it, as
@@ -680,16 +705,29 @@ func (c carriedEntity) data(pos cube.Pos) map[string]any {
 
 // SaveData is the moving block as BDS saves it.
 func (m *movingEntity) SaveData(pos cube.Pos) map[string]any {
-	out := m.NetworkData(pos)
+	out := m.fields(pos)
 	if data := m.carried.data(pos); data != nil {
 		out[tagMovingEntity] = data
 	}
 	return out
 }
 
-// NetworkData is all of it but the carried block entity: the client draws the block
-// from it.
+// NetworkData is the moving block with the client's view of the block entity it carries,
+// as BDS sends it: the client draws a carried block's block entity part from it, such as
+// a piston's head, which is missing while the piston travels without it.
 func (m *movingEntity) NetworkData(pos cube.Pos) map[string]any {
+	out := m.fields(pos)
+	switch c := m.carried; {
+	case c.live != nil:
+		out[tagMovingEntity] = c.live.NetworkData(pos)
+	case c.saved != nil:
+		out[tagMovingEntity] = world.SavedNetworkData(c.saved)
+	}
+	return out
+}
+
+// fields is the moving block's own saved fields.
+func (m *movingEntity) fields(pos cube.Pos) map[string]any {
 	blocks := m.t.blocks
 	return map[string]any{
 		"id": movingEntityID, tagMovable: uint8(0), tagExpanding: flag(m.expanding),
@@ -829,4 +867,54 @@ func PistonProgress(be world.BlockEntity) (progress float32, ok bool) {
 		return 0, false
 	}
 	return e.progress, true
+}
+
+// MovingBlockBox is the collision box the moving block at pos gives entities, as BDS: the
+// shape of the block it carries in the whole block it was in at the start of the tick and
+// in the one it is in now, together (two blocks on a move's first step, one on its last).
+// While its piston pushes entities the start of the tick is now too, so the box is where
+// the block stood. lo and hi are relative to pos; ok is false when pos holds no moving
+// block, its piston is gone, or the block has no shape. Runs: owner of pos's region.
+func MovingBlockBox(r *world.Region, pos cube.Pos) (lo, hi mgl32.Vec3, ok bool) {
+	be, found := r.BlockEntity(pos)
+	if !found {
+		return lo, hi, false
+	}
+	m, isMoving := be.(*movingEntity)
+	if !isMoving {
+		return lo, hi, false
+	}
+	pbe, found := r.BlockEntity(m.piston)
+	if !found {
+		return lo, hi, false
+	}
+	e, isPiston := pbe.(*pistonEntity)
+	if !isPiston {
+		return lo, hi, false
+	}
+	block, loaded := r.Block(m.piston, 0)
+	if !loaded || m.t.kind(block) != kindPiston {
+		return lo, hi, false
+	}
+	shape := m.t.movedShape.get()
+	if shape == nil {
+		return lo, hi, false
+	}
+	sLo, sHi, ok := shape(r, pos, m.block)
+	if !ok {
+		return lo, hi, false
+	}
+	front := m.piston.Side(pistonFaces[m.t.facingOf(block)])
+	travel := mgl32.Vec3{float32(front[0] - m.piston[0]), float32(front[1] - m.piston[1]), float32(front[2] - m.piston[2])}
+	gone, moved := e.progress, e.progress-e.last
+	if !m.expanding {
+		travel, gone, moved = travel.Mul(-1), 1-e.progress, e.last-e.progress
+	}
+	at := mgl32.Vec3{float32(pos[0]), float32(pos[1]), float32(pos[2])}
+	base := at.Sub(travel)
+	now, was := wholeBlock(base.Add(travel.Mul(gone))), wholeBlock(base.Add(travel.Mul(gone-moved)))
+	for i := range 3 {
+		lo[i], hi[i] = min(now[i], was[i])-at[i]+sLo[i], max(now[i], was[i])-at[i]+sHi[i]
+	}
+	return lo, hi, true
 }

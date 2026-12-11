@@ -556,7 +556,10 @@ func (d *Dimension) load(pos mcdb.ChunkPos) {
 		// gives it its first mobs, then marks it done.
 		col = &chunk.Column{Chunk: chunk.New(d.conf.Blocks, d.r), Finalisation: chunk.FinalisationNeedsPopulation}
 		if err := d.generate(pos, col); err != nil {
+			// What the generator made before it failed is never saved: the chunk is
+			// generated again on its next load instead of keeping the hole for good.
 			d.log.Error("generate chunk", "pos", pos, "err", err)
+			discard = true
 		}
 	} else {
 		col.Chunk.ReplaceBiomes(d.resolveBiome)
@@ -567,7 +570,7 @@ func (d *Dimension) load(pos mcdb.ChunkPos) {
 	settle := d.settleChunk(pos, col)
 	entities := make([]chunk.BlockEntity, 0, len(col.BlockEntities))
 	for _, be := range col.BlockEntities {
-		entities = append(entities, chunk.BlockEntity{Pos: be.Pos, Data: savedNetworkData(be.Data)})
+		entities = append(entities, chunk.BlockEntity{Pos: be.Pos, Data: SavedNetworkData(be.Data)})
 	}
 	live := d.makeBlockEntities(col.BlockEntities)
 	col.BlockEntities = nil

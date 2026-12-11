@@ -40,8 +40,9 @@ type BlockTicker interface {
 // RegionTicker is a BlockTicker that also works per region and per chunk, for
 // systems such as circuits that span blocks. Runs: owner of the region.
 type RegionTicker interface {
-	// BeforeBlockTicks runs once per region tick, before its chunks tick.
-	BeforeBlockTicks(r *Region)
+	// AfterEntities runs once per region tick, after its chunks and then its entities
+	// ticked: where BDS evaluates redstone.
+	AfterEntities(r *Region)
 	// ChunkTicked runs after a chunk's block ticks.
 	ChunkTicked(r *Region, pos mcdb.ChunkPos)
 	// ChunkArrived runs when a chunk has loaded into the region.
@@ -362,6 +363,26 @@ func (r *Region) ScheduleRandomTick(pos cube.Pos, block uint32, delay, priority 
 func (r *Region) HasScheduledTick(pos cube.Pos, block uint32) bool {
 	c, ok := r.chunkAt(pos)
 	return ok && (c.ticks.has(r, pos, block) || c.randomTicks.has(r, pos, block))
+}
+
+// AppendTickDelays appends to dst how many ticks from now each tick waiting at pos on the
+// ticking queue runs, for the blocks on both layers there, as a saved structure keeps them.
+// Runs: owner.
+func (r *Region) AppendTickDelays(dst []int32, pos cube.Pos) []int32 {
+	c, ok := r.chunkAt(pos)
+	if !ok {
+		return dst
+	}
+	for layer := range uint8(2) {
+		b, ok := r.Block(pos, layer)
+		if !ok || (layer == 1 && b == r.d.conf.Blocks.Air()) {
+			continue
+		}
+		if t, _, ok := c.ticks.at(pos, r.blockType(b)); ok {
+			dst = append(dst, int32(max(t.time-c.ticks.clock, 0))) //nolint:gosec // a tick delay fits int32
+		}
+	}
+	return dst
 }
 
 // CurrentTick returns the world's tick. Runs: anywhere.

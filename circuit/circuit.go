@@ -70,6 +70,7 @@ const (
 const (
 	stateToggle    = "toggle_bit"
 	stateTriggered = "triggered_bit"
+	stateLocked    = "locked"
 )
 
 // fullPower is the strength of something simply on.
@@ -105,6 +106,8 @@ const (
 	kindHook
 	kindTripWire
 	kindTNT
+	// kindStructure is a structure block, which runs its mode when power reaches it.
+	kindStructure
 	kindPoweredRail
 	kindPlainRail
 	kindDetectorRail
@@ -160,6 +163,8 @@ func kindOf(name string) kind {
 		return kindTripWire
 	case nameTNT:
 		return kindTNT
+	case nameStructure:
+		return kindStructure
 	case nameJukebox:
 		return kindJukebox
 	case nameSculkSensor, nameCalibrated:
@@ -276,6 +281,8 @@ type Ticker struct {
 	stuckIn hook[StuckInFunc]
 	// powerTNT is what power reaching a TNT block does.
 	powerTNT func(r *world.Region, pos cube.Pos)
+	// powerStructure is what power reaching or leaving a structure block does; on says which.
+	powerStructure func(r *world.Region, pos cube.Pos, on bool)
 	// powerDripleaf is what power reaching a big dripleaf does.
 	powerDripleaf func(r *world.Region, pos cube.Pos)
 	// guard allows or refuses the changes the circuits make on their own; none allows all.
@@ -372,9 +379,10 @@ func (t *Ticker) circuitOf(r *world.Region) *regionCircuit {
 	return c
 }
 
-// BeforeBlockTicks seeds a new System, applies queued changes and, every
-// redstone tick, evaluates. Runs: owner of the region.
-func (t *Ticker) BeforeBlockTicks(r *world.Region) {
+// AfterEntities seeds a new System, applies queued changes and, every redstone
+// tick, evaluates: after the chunks and entities ticked, as BDS. Block entities read
+// what it worked out on the next tick. Runs: owner of the region.
+func (t *Ticker) AfterEntities(r *world.Region) {
 	c := t.circuitOf(r)
 	if !c.seeded {
 		c.seeded = true
@@ -909,7 +917,7 @@ func (t *Ticker) setup(c *regionCircuit, pos cube.Pos, block uint32, load bool) 
 			comp.SetAllowUp(true)
 			comp.SetSideInput(true)
 		}
-	case kindTNT, kindBell, kindDripleaf:
+	case kindTNT, kindBell, kindDripleaf, kindStructure:
 		if comp := c.sys.Create(p, redstone.KindConsumer, redstone.Down); comp != nil {
 			comp.SetAllowUp(true)
 		}
@@ -976,9 +984,17 @@ func (c *regionCircuit) PowerChanged(p redstone.Pos, strength, previous int16, f
 			c.r.ScheduleTick(pos, block, t.settings.Get().Lamp.OffDelay, 0)
 		}
 	case kindRepeater:
+		next := block
 		if want := choose(on, nameRepeater, nameRepeaterOff); want != name {
-			t.setByCircuit(c, pos, t.named(want, block))
+			next = t.named(want, block)
 		}
+		// BDS 1.26.70 shows a side input's lock in the locked state; the swap above keeps it.
+		if comp := c.sys.Component(p, redstone.KindRepeater); comp != nil {
+			if locked := flag(comp.Locked()); t.blocks.States(next)[stateLocked] != locked {
+				next = t.with(next, stateLocked, locked)
+			}
+		}
+		t.setByCircuit(c, pos, next)
 	case kindComparator:
 		t.updateComparator(c, pos, block, strength, previous)
 	case kindDoor:
@@ -998,6 +1014,10 @@ func (c *regionCircuit) PowerChanged(p redstone.Pos, strength, previous int16, f
 	case kindTNT:
 		if on && t.powerTNT != nil {
 			t.powerTNT(c.r, pos)
+		}
+	case kindStructure:
+		if t.powerStructure != nil {
+			t.powerStructure(c.r, pos, on)
 		}
 	case kindDripleaf:
 		if on && t.powerDripleaf != nil {

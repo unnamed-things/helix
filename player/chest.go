@@ -333,12 +333,16 @@ func (e chestEntities) New(block uint32) world.BlockEntity {
 		return &Lectern{s: e.s}
 	case nameBeacon:
 		return &Beacon{s: e.s}
+	case nameConduit:
+		return &Conduit{s: e.s, target: conduitNoTarget}
 	case nameCreakingHeart:
 		return e.s.newCreakingHeart()
 	case nameCauldron:
 		return e.s.newCauldron()
 	case flowerPotBlock:
 		return &FlowerPot{s: e.s}
+	case structureBlockName:
+		return e.s.newStructureBlock()
 	case decoratedPotBlock:
 		return e.s.newDecoratedPot()
 	case sculkSensorBlock, calibratedBlock:
@@ -401,12 +405,16 @@ func (e chestEntities) Load(pos cube.Pos, saved map[string]any) (world.BlockEnti
 		return e.s.loadLectern(saved), true
 	case beaconEntityID:
 		return e.s.loadBeacon(saved), true
+	case conduitEntityID:
+		return e.s.loadConduit(saved), true
 	case creakingHeartEntityID:
 		return e.s.loadCreakingHeart(saved), true
 	case cauldronEntityID:
 		return e.s.loadCauldron(saved), true
 	case flowerPotEntityID:
 		return e.s.loadFlowerPot(saved), true
+	case structureBlockEntityID:
+		return e.s.loadStructureBlock(saved), true
 	case golemStatueEntityID:
 		return e.s.loadGolemStatue(saved), true
 	case decoratedPotEntityID:

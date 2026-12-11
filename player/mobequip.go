@@ -509,6 +509,9 @@ func (m *Mob) Shoot(_ *mob.Mob, target behavior.ID, def string, aux int32, power
 		return
 	}
 	eyes := mglVec(m.firingPos())
+	if spec.FromBody {
+		eyes = mglVec(m.m.AttachPos(int(AttachBody)))
+	}
 	_, yaw, head, _ := m.m.Rotation()
 	from := projectileEyes(spec, eyes, world.Rotation{Yaw: yaw, HeadYaw: head})
 	tp, box := t.Pos(), t.Box()
@@ -537,7 +540,7 @@ func (m *Mob) Shoot(_ *mob.Mob, target behavior.ID, def string, aux int32, power
 		dir = world.LookVector(float32(yawDeg), float32(pitch))
 	}
 	pr := m.s.newProjectile(spec, start, dir, speed, nil)
-	pr.shooter, pr.separated = m, false
+	pr.shooter = m
 	if def == nameArrow && aux > 0 && aux <= math.MaxUint8 {
 		pr.aux = uint8(aux)
 	}
